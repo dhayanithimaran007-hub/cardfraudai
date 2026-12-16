@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="sentinel-bg" x1="12" y1="6" x2="52" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#141C2B" />
+      <stop offset="100%" stop-color="#090C12" />
+    </linearGradient>
+    <linearGradient id="sentinel-stroke" x1="11" y1="6" x2="53" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22D3EE" />
+      <stop offset="55%" stop-color="#06B6D4" />
+      <stop offset="100%" stop-color="#3B82F6" />
+    </linearGradient>
+    <linearGradient id="sentinel-circuit" x1="20" y1="14" x2="44" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#67E8F9" />
+      <stop offset="100%" stop-color="#3B82F6" />
+    </linearGradient>
+  </defs>
+
+  <!-- Faceted Security Shield -->
+  <path
+    d="M32 6L53 14.2V31C53 43.1 44 52.7 32 58C20 52.7 11 43.1 11 31V14.2L32 6Z"
+    fill="url(#sentinel-bg)"
+    stroke="url(#sentinel-stroke)"
+    stroke-width="2.6"
+    stroke-linejoin="round"
+  />
+
+  <!-- Subtle Inner Security Perimeter -->
+  <path
+    d="M32 10.2L48.8 16.8V30.8C48.8 40.6 41.5 48.5 32 53.2C22.5 48.5 15.2 40.6 15.2 30.8V16.8L32 10.2Z"
+    stroke="#22D3EE"
+    stroke-opacity="0.2"
+    stroke-width="1"
+    stroke-linejoin="round"
+  />
+
+  <!-- Symmetrical AI Neural Circuit Traces -->
+  <path
+    d="M32 15.5V23M32 39V47.5M25.5 27.2L20.2 22.5M38.5 27.2L43.8 22.5M25.5 34.8L21 39.2M38.5 34.8L43 39.2"
+    stroke="url(#sentinel-circuit)"
+    stroke-width="2.1"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+
+  <!-- Central AI Core Hexagon -->
+  <path
+    d="M32 23L38.9 27V35L32 39L25.1 35V27L32 23Z"
+    fill="#0B1320"
+    stroke="#22D3EE"
+    stroke-width="2.2"
+    stroke-linejoin="round"
+  />
+
+  <!-- Core Intelligence & Terminal Nodes -->
+  <circle cx="32" cy="31" r="2.8" fill="#67E8F9" />
+  <circle cx="32" cy="15" r="2.0" fill="#22D3EE" />
+  <circle cx="32" cy="47.5" r="2.0" fill="#3B82F6" />
+  <circle cx="20" cy="22.3" r="1.9" fill="#22D3EE" />
+  <circle cx="44" cy="22.3" r="1.9" fill="#22D3EE" />
+  <circle cx="20.8" cy="39.4" r="1.9" fill="#3B82F6" />
+  <circle cx="43.2" cy="39.4" r="1.9" fill="#3B82F6" />
+</svg>

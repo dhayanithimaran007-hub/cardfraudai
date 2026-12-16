@@ -9,7 +9,6 @@ import {
   Menu,
   RefreshCw,
   ScanLine,
-  Shield,
   SlidersHorizontal,
   X,
 } from "lucide-react";
@@ -78,9 +77,13 @@ export function AppShell({
     <div className="flex h-full flex-col justify-between bg-[#101215] px-3.5 py-4 border-r border-white/[0.06]">
       <div className="space-y-5">
         {/* Brand */}
-        <div className="flex items-center gap-3 px-2 pt-1">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#171A20]">
-            <Shield className="h-4 w-4 text-cyan-400" />
+        <div className="group flex items-center gap-3 px-2 pt-1">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#171A20] transition-all duration-200 group-hover:border-cyan-400/45 group-hover:shadow-[0_0_16px_rgba(34,211,238,0.28)]">
+            <img
+              src="/favicon.svg"
+              alt="SentinelAI logo"
+              className="h-6 w-6 object-contain transition-transform duration-200 group-hover:scale-105"
+            />
           </div>
           <div className="min-w-0">
             <div className="text-[13px] font-semibold tracking-[0.14em] text-[#F4F5F7]">
