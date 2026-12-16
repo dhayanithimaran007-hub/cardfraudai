@@ -807,3 +807,77 @@ def test_csv_size_limit_and_security_controls(
         res_429 = strict_client.get("/api/analytics/summary")
         assert res_429.status_code == 429
         assert "Retry-After" in res_429.headers
+
+
+def test_production_and_local_cors_configuration(
+    fake_supabase: FakeSupabaseClient,
+) -> None:
+    cors_settings = Settings(
+        environment="production",
+        rate_limit_enabled=True,
+        rate_limit_requests=1,
+        rate_limit_window_seconds=60,
+        cors_origins="https://cardfraudai.vercel.app/, http://localhost:5173, http://127.0.0.1:5173, *",
+        supabase_url="https://example-project.supabase.co",
+        supabase_service_role_key="test-service-role-secret-key",
+    )
+    assert cors_settings.cors_origins_list == [
+        "https://cardfraudai.vercel.app",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+
+    app = create_app(custom_settings=cors_settings, supabase_client=fake_supabase)
+    with TestClient(app) as c:
+        allowed_origins = [
+            "https://cardfraudai.vercel.app",
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+        ]
+        for origin in allowed_origins:
+            preflight = c.options(
+                "/api/predict",
+                headers={
+                    "Origin": origin,
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "Content-Type, Authorization",
+                },
+            )
+            assert preflight.status_code == 200
+            assert preflight.headers.get("access-control-allow-origin") == origin
+            assert preflight.headers.get("access-control-allow-credentials") == "true"
+            allow_methods = preflight.headers.get("access-control-allow-methods", "")
+            for method in ("GET", "POST", "PUT", "DELETE", "OPTIONS"):
+                assert method in allow_methods
+            allow_headers = preflight.headers.get("access-control-allow-headers", "").lower()
+            assert "content-type" in allow_headers
+            assert "authorization" in allow_headers
+
+        # Untrusted origin must not receive Access-Control-Allow-Origin
+        blocked = c.options(
+            "/api/predict",
+            headers={
+                "Origin": "https://untrusted.example.com",
+                "Access-Control-Request-Method": "POST",
+            },
+        )
+        assert "access-control-allow-origin" not in blocked.headers
+
+        # Verify outermost CORSMiddleware still adds CORS headers on 429 rate-limit responses
+        first = c.get(
+            "/api/analytics/summary",
+            headers={"Origin": "https://cardfraudai.vercel.app"},
+        )
+        assert first.status_code == 200
+        assert first.headers.get("access-control-allow-origin") == "https://cardfraudai.vercel.app"
+
+        rate_limited = c.get(
+            "/api/analytics/summary",
+            headers={"Origin": "https://cardfraudai.vercel.app"},
+        )
+        assert rate_limited.status_code == 429
+        assert (
+            rate_limited.headers.get("access-control-allow-origin")
+            == "https://cardfraudai.vercel.app"
+        )
+        assert rate_limited.headers.get("access-control-allow-credentials") == "true"

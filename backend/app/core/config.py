@@ -47,7 +47,11 @@ class Settings(BaseSettings):
     prediction_threshold: float = Field(default=0.5, gt=0.0, lt=1.0)
     elevated_risk_threshold: float = Field(default=0.2, ge=0.0, lt=1.0)
 
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    cors_origins: str = (
+        "https://cardfraudai.vercel.app,"
+        "http://localhost:5173,"
+        "http://127.0.0.1:5173"
+    )
 
     max_csv_upload_mb: int = Field(default=50, ge=1, le=200)
     max_csv_rows: int = Field(default=100000, ge=1, le=500000)
@@ -108,15 +112,25 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins_list(self) -> list[str]:
-        """Return parsed CORS origin list from comma-separated or JSON array string."""
+        """Return deduplicated explicit CORS origins (never wildcard '*')."""
         raw = self.cors_origins.strip()
         if not raw:
             return []
         if raw.startswith("["):
             parsed = json.loads(raw)
-            if isinstance(parsed, list):
-                return [str(item).strip() for item in parsed if str(item).strip()]
-        return [origin.strip() for origin in raw.split(",") if origin.strip()]
+            items = [str(item) for item in parsed] if isinstance(parsed, list) else []
+        else:
+            items = raw.split(",")
+
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for item in items:
+            origin = item.strip().rstrip("/")
+            if not origin or origin == "*" or origin in seen:
+                continue
+            seen.add(origin)
+            cleaned.append(origin)
+        return cleaned
 
     @property
     def max_csv_upload_bytes(self) -> int:

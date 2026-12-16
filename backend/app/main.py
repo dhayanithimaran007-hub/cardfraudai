@@ -68,19 +68,34 @@ def create_app(
     app.state.prediction_service = prediction_service
     app.state.started_at = time.monotonic()
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_origins_list,
-        allow_credentials=False,
-        allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["Content-Type", "Accept", "Authorization"],
-    )
-
+    # Register RateLimitMiddleware before CORSMiddleware so CORSMiddleware is outermost
+    # and attaches CORS headers even on preflight and 429 rate-limited responses.
     app.add_middleware(
         RateLimitMiddleware,
         enabled=settings.rate_limit_enabled,
         max_requests=settings.rate_limit_requests,
         window_seconds=settings.rate_limit_window_seconds,
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins_list,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+        allow_headers=[
+            "Content-Type",
+            "Authorization",
+            "Accept",
+            "Origin",
+            "X-Requested-With",
+        ],
+        expose_headers=[
+            "Content-Disposition",
+            "X-SentinelAI-Persisted",
+            "X-RateLimit-Limit",
+            "X-RateLimit-Remaining",
+            "Retry-After",
+        ],
     )
 
     @app.exception_handler(RequestValidationError)
