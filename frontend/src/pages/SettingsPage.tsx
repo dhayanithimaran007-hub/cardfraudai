@@ -17,6 +17,7 @@ interface SettingsPageProps {
   health: HealthResponse | null;
   connected: boolean;
   checkingHealth: boolean;
+  healthError: string | null;
   latencyMs: number | null;
   onRefreshAll: () => void;
 }
@@ -25,9 +26,13 @@ export function SettingsPage({
   health,
   connected,
   checkingHealth,
+  healthError,
   latencyMs,
   onRefreshAll,
 }: SettingsPageProps) {
+  const dbConnected = Boolean(
+    health?.database_connected || health?.database_status === "connected"
+  );
   const [features, setFeatures] = useState<FeatureDescriptor[]>([]);
   const [schemaError, setSchemaError] = useState<string | null>(null);
 
@@ -121,20 +126,24 @@ export function SettingsPage({
               <dt className="text-[#6E7585]">Supabase PostgreSQL</dt>
               <dd
                 className={`font-medium ${
-                  health?.database_connected
+                  dbConnected
                     ? "text-emerald-400"
                     : health?.database_status === "unconfigured"
                       ? "text-amber-300"
-                      : "text-red-400"
+                      : checkingHealth && !connected
+                        ? "text-[#9096A2]"
+                        : "text-red-400"
                 }`}
               >
                 {health
-                  ? health.database_connected
+                  ? dbConnected
                     ? "Connected"
                     : health.database_status === "unconfigured"
                       ? "Not Configured"
                       : "Unavailable"
-                  : "—"}
+                  : checkingHealth
+                    ? "Checking..."
+                    : "Unreachable"}
               </dd>
             </div>
             <div className="flex justify-between py-3 gap-3">
@@ -155,10 +164,10 @@ export function SettingsPage({
               </dd>
             </div>
           </dl>
-          {health?.database_error && (
+          {(health?.database_error || (!connected && healthError)) && (
             <div className="rounded-xl border border-amber-500/30 bg-amber-500/[0.07] px-3.5 py-2.5 text-[11px] text-amber-200 flex items-start gap-2">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400 mt-0.5" />
-              <span>{health.database_error}</span>
+              <span>{health?.database_error || healthError}</span>
             </div>
           )}
         </div>

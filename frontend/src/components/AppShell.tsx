@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import type { AnalyticsSummaryResponse, HealthResponse } from "../types/api";
+import { API_BASE_URL } from "../services/api";
 import { ConnectionStatusBadge } from "./StatusBadges";
 
 export type AppPage = "dashboard" | "single" | "bulk" | "history" | "settings";
@@ -24,6 +25,7 @@ interface AppShellProps {
   analytics: AnalyticsSummaryResponse | null;
   connected: boolean;
   checkingHealth: boolean;
+  healthError: string | null;
   latencyMs: number | null;
   onRefreshAll: () => void;
   children: ReactNode;
@@ -56,6 +58,7 @@ export function AppShell({
   analytics,
   connected,
   checkingHealth,
+  healthError,
   latencyMs,
   onRefreshAll,
   children,
@@ -336,8 +339,8 @@ export function AppShell({
                 <span className="font-semibold text-red-300">
                   Backend Connection Unavailable:
                 </span>{" "}
-                FastAPI inference service could not be reached. Start the backend server
-                and retry synchronization.
+                {healthError ||
+                  `FastAPI inference service at ${API_BASE_URL} could not be reached. Verify the backend server and retry synchronization.`}
               </div>
               <button
                 type="button"

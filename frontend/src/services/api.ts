@@ -12,11 +12,26 @@ import type {
   SinglePredictionResponse,
 } from "../types/api";
 
-const RAW_BASE_URL =
-  (import.meta.env.VITE_API_URL as string | undefined)?.trim() ||
-  "http://localhost:8000";
+const PRODUCTION_FALLBACK_API_URL = "https://cardfraudai.onrender.com";
+const LOCAL_FALLBACK_API_URL = "http://localhost:8000";
+const DEFAULT_REQUEST_TIMEOUT_MS = 45_000;
 
-export const API_BASE_URL = RAW_BASE_URL.replace(/\/+$/, "");
+function resolveApiBaseUrl(): string {
+  const envUrl = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
+  if (envUrl) {
+    return envUrl.replace(/\/+$/, "");
+  }
+  if (
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1")
+  ) {
+    return LOCAL_FALLBACK_API_URL;
+  }
+  return PRODUCTION_FALLBACK_API_URL;
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 export class ApiClientError extends Error {
   readonly status: number;
@@ -30,7 +45,28 @@ export class ApiClientError extends Error {
   }
 }
 
-async function parseErrorResponse(res: Response): Promise<ApiClientError> {
+function logApiFailure(
+  method: string,
+  path: string,
+  status: number,
+  reason: string,
+  rawError?: unknown
+): void {
+  console.error("[SentinelAI API]", {
+    method,
+    url: `${API_BASE_URL}${path}`,
+    status,
+    reason,
+    origin: typeof window !== "undefined" ? window.location.origin : "ssr",
+    error: rawError instanceof Error ? rawError.message : rawError,
+  });
+}
+
+async function parseErrorResponse(
+  res: Response,
+  method: string,
+  path: string
+): Promise<ApiClientError> {
   let message = `Request failed with status ${res.status}`;
   try {
     const body = (await res.json()) as { detail?: unknown };
@@ -40,6 +76,7 @@ async function parseErrorResponse(res: Response): Promise<ApiClientError> {
   } catch {
     // Keep fallback status message when response body is not JSON
   }
+  logApiFailure(method, path, res.status, message);
   return new ApiClientError(message, res.status);
 }
 
@@ -47,10 +84,18 @@ async function requestJson<T>(
   path: string,
   init?: RequestInit
 ): Promise<T> {
+  const method = (init?.method || "GET").toUpperCase();
+  const externalSignal = init?.signal;
+  const timeoutController = externalSignal ? null : new AbortController();
+  const timeoutId = timeoutController
+    ? window.setTimeout(() => timeoutController.abort(), DEFAULT_REQUEST_TIMEOUT_MS)
+    : null;
+
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...init,
+      signal: externalSignal ?? timeoutController?.signal,
       headers: {
         Accept: "application/json",
         ...(init?.body && !(init.body instanceof FormData)
@@ -59,15 +104,28 @@ async function requestJson<T>(
         ...init?.headers,
       },
     });
-  } catch {
-    throw new ApiClientError(
-      `Unable to reach SentinelAI backend at ${API_BASE_URL}. Verify the FastAPI server is running.`,
-      0
-    );
+  } catch (err) {
+    if (externalSignal?.aborted) {
+      throw err;
+    }
+    const isTimeout =
+      timeoutController?.signal.aborted ||
+      (err instanceof DOMException && err.name === "AbortError");
+    const reason = isTimeout
+      ? `Request to ${API_BASE_URL}${path} timed out after ${DEFAULT_REQUEST_TIMEOUT_MS / 1000}s (backend may be waking from cold start).`
+      : `Unable to reach SentinelAI backend at ${API_BASE_URL} (network or CORS failure from ${
+          typeof window !== "undefined" ? window.location.origin : "client"
+        }).`;
+    logApiFailure(method, path, 0, reason, err);
+    throw new ApiClientError(reason, 0);
+  } finally {
+    if (timeoutId !== null) {
+      window.clearTimeout(timeoutId);
+    }
   }
 
   if (!response.ok) {
-    throw await parseErrorResponse(response);
+    throw await parseErrorResponse(response, method, path);
   }
 
   return (await response.json()) as T;
@@ -111,8 +169,10 @@ export function submitCsvPrediction(
   onProgress?: (percent: number) => void
 ): Promise<CsvPredictionResponse> {
   return new Promise((resolve, reject) => {
+    const path = "/api/predict/csv";
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${API_BASE_URL}/api/predict/csv`);
+    xhr.open("POST", `${API_BASE_URL}${path}`);
+    xhr.timeout = DEFAULT_REQUEST_TIMEOUT_MS * 2;
     xhr.setRequestHeader("Accept", "application/json");
 
     xhr.upload.onprogress = (event) => {
@@ -126,7 +186,8 @@ export function submitCsvPrediction(
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
           resolve(JSON.parse(xhr.responseText) as CsvPredictionResponse);
-        } catch {
+        } catch (err) {
+          logApiFailure("POST", path, xhr.status, "Invalid JSON response", err);
           reject(new ApiClientError("Invalid JSON response from server.", xhr.status));
         }
         return;
@@ -141,16 +202,20 @@ export function submitCsvPrediction(
       } catch {
         // Keep fallback
       }
+      logApiFailure("POST", path, xhr.status, message);
       reject(new ApiClientError(message, xhr.status));
     };
 
     xhr.onerror = () => {
-      reject(
-        new ApiClientError(
-          `Network error while uploading CSV to ${API_BASE_URL}. Verify the FastAPI server is running.`,
-          0
-        )
-      );
+      const reason = `Network or CORS error while uploading CSV to ${API_BASE_URL}.`;
+      logApiFailure("POST", path, 0, reason);
+      reject(new ApiClientError(reason, 0));
+    };
+
+    xhr.ontimeout = () => {
+      const reason = `CSV upload to ${API_BASE_URL} timed out.`;
+      logApiFailure("POST", path, 0, reason);
+      reject(new ApiClientError(reason, 0));
     };
 
     const formData = new FormData();
@@ -163,24 +228,24 @@ export async function downloadCsvFromBackend(file: File): Promise<{
   blob: Blob;
   filename: string;
 }> {
+  const path = "/api/predict/csv/download";
   const formData = new FormData();
   formData.append("file", file);
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}/api/predict/csv/download`, {
+    response = await fetch(`${API_BASE_URL}${path}`, {
       method: "POST",
       body: formData,
     });
-  } catch {
-    throw new ApiClientError(
-      `Unable to reach SentinelAI backend at ${API_BASE_URL}.`,
-      0
-    );
+  } catch (err) {
+    const reason = `Unable to reach SentinelAI backend at ${API_BASE_URL} (network or CORS failure).`;
+    logApiFailure("POST", path, 0, reason, err);
+    throw new ApiClientError(reason, 0);
   }
 
   if (!response.ok) {
-    throw await parseErrorResponse(response);
+    throw await parseErrorResponse(response, "POST", path);
   }
 
   const disposition = response.headers.get("Content-Disposition") || "";

@@ -817,11 +817,17 @@ def test_production_and_local_cors_configuration(
         rate_limit_enabled=True,
         rate_limit_requests=1,
         rate_limit_window_seconds=60,
-        cors_origins="https://cardfraudai.vercel.app/, http://localhost:5173, http://127.0.0.1:5173, *",
+        cors_origins=(
+            "https://sentinelaix.vercel.app/, "
+            "https://cardfraudai.vercel.app/, "
+            "http://localhost:5173, "
+            "http://127.0.0.1:5173, *"
+        ),
         supabase_url="https://example-project.supabase.co",
         supabase_service_role_key="test-service-role-secret-key",
     )
     assert cors_settings.cors_origins_list == [
+        "https://sentinelaix.vercel.app",
         "https://cardfraudai.vercel.app",
         "http://localhost:5173",
         "http://127.0.0.1:5173",
@@ -830,7 +836,9 @@ def test_production_and_local_cors_configuration(
     app = create_app(custom_settings=cors_settings, supabase_client=fake_supabase)
     with TestClient(app) as c:
         allowed_origins = [
+            "https://sentinelaix.vercel.app",
             "https://cardfraudai.vercel.app",
+            "https://sentinelaix-git-main-preview.vercel.app",
             "http://localhost:5173",
             "http://127.0.0.1:5173",
         ]
@@ -853,31 +861,35 @@ def test_production_and_local_cors_configuration(
             assert "content-type" in allow_headers
             assert "authorization" in allow_headers
 
-        # Untrusted origin must not receive Access-Control-Allow-Origin
-        blocked = c.options(
-            "/api/predict",
-            headers={
-                "Origin": "https://untrusted.example.com",
-                "Access-Control-Request-Method": "POST",
-            },
-        )
-        assert "access-control-allow-origin" not in blocked.headers
+        # Untrusted origins (including unrelated *.vercel.app) must be rejected
+        for blocked_origin in ("https://untrusted.example.com", "https://evil.vercel.app"):
+            blocked = c.options(
+                "/api/predict",
+                headers={
+                    "Origin": blocked_origin,
+                    "Access-Control-Request-Method": "POST",
+                },
+            )
+            assert "access-control-allow-origin" not in blocked.headers
 
         # Verify outermost CORSMiddleware still adds CORS headers on 429 rate-limit responses
         first = c.get(
             "/api/analytics/summary",
-            headers={"Origin": "https://cardfraudai.vercel.app"},
+            headers={"Origin": "https://sentinelaix.vercel.app"},
         )
         assert first.status_code == 200
-        assert first.headers.get("access-control-allow-origin") == "https://cardfraudai.vercel.app"
+        assert (
+            first.headers.get("access-control-allow-origin")
+            == "https://sentinelaix.vercel.app"
+        )
 
         rate_limited = c.get(
             "/api/analytics/summary",
-            headers={"Origin": "https://cardfraudai.vercel.app"},
+            headers={"Origin": "https://sentinelaix.vercel.app"},
         )
         assert rate_limited.status_code == 429
         assert (
             rate_limited.headers.get("access-control-allow-origin")
-            == "https://cardfraudai.vercel.app"
+            == "https://sentinelaix.vercel.app"
         )
         assert rate_limited.headers.get("access-control-allow-credentials") == "true"

@@ -42,6 +42,7 @@ interface DashboardPageProps {
   analytics: AnalyticsSummaryResponse | null;
   analyticsError: string | null;
   connected: boolean;
+  checkingHealth: boolean;
   latencyMs: number | null;
   lastSyncAt: Date | null;
   loadingAnalytics: boolean;
@@ -53,12 +54,19 @@ export function DashboardPage({
   analytics,
   analyticsError,
   connected,
+  checkingHealth,
   latencyMs,
   lastSyncAt,
   loadingAnalytics,
   onNavigate,
 }: DashboardPageProps) {
   const [activityMetric, setActivityMetric] = useState<"volume" | "risk">("volume");
+
+  const dbConnected = Boolean(
+    health?.database_connected ||
+      health?.database_status === "connected" ||
+      (analytics !== null && !analyticsError)
+  );
 
   const total = analytics?.total_transactions ?? 0;
   const fraudCount = analytics?.fraudulent_transactions ?? 0;
@@ -280,13 +288,15 @@ export function DashboardPage({
               </span>
             </div>
             <div className="mt-1 text-[11px] text-[#8A909E]">
-              {analyticsError
-                ? "Supabase unreachable — persistent history offline"
-                : fraudCount > 0
-                  ? `${fraudCount.toLocaleString()} fraudulent transaction(s) flagged — view audit`
-                  : health?.database_connected
-                    ? "Supabase PostgreSQL connected · zero fraud flagged"
-                    : "No fraudulent activity recorded yet"}
+              {!connected && checkingHealth
+                ? "Synchronizing with backend & Supabase..."
+                : analyticsError && !dbConnected
+                  ? "Supabase unreachable — persistent history offline"
+                  : fraudCount > 0
+                    ? `${fraudCount.toLocaleString()} fraudulent transaction(s) flagged — view audit`
+                    : dbConnected
+                      ? "Supabase PostgreSQL connected · zero fraud flagged"
+                      : "No fraudulent activity recorded yet"}
             </div>
           </button>
         </div>
@@ -369,12 +379,14 @@ export function DashboardPage({
             <span className="inline-flex items-center gap-1.5 px-2.5 text-[11px] text-[#6E7585]">
               <CheckCircle2
                 className={`h-3 w-3 ${
-                  health?.database_connected ? "text-emerald-400" : "text-[#5A606D]"
+                  dbConnected ? "text-emerald-400" : "text-[#5A606D]"
                 }`}
               />
-              {health?.database_connected
-                ? "PostgreSQL Synced"
-                : "PostgreSQL Offline"}
+              {!connected && checkingHealth
+                ? "Checking PostgreSQL..."
+                : dbConnected
+                  ? "PostgreSQL Synced"
+                  : "PostgreSQL Offline"}
             </span>
           </div>
         </div>

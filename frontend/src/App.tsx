@@ -18,6 +18,7 @@ export function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [connected, setConnected] = useState(false);
   const [checkingHealth, setCheckingHealth] = useState(true);
+  const [healthError, setHealthError] = useState<string | null>(null);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
 
@@ -37,11 +38,20 @@ export function App() {
       setHealth(nextHealth);
       setLatencyMs(nextLatency);
       setConnected(true);
+      setHealthError(null);
       setLastSyncAt(new Date());
-    } catch {
+    } catch (err) {
       if (signal?.aborted) return;
       setConnected(false);
       setLatencyMs(null);
+      const msg =
+        err instanceof ApiClientError
+          ? err.detail
+          : err instanceof Error
+            ? err.message
+            : "FastAPI inference service could not be reached.";
+      setHealthError(msg);
+      console.error("[SentinelAI] Health synchronization failed:", msg);
     } finally {
       if (!signal?.aborted) {
         setCheckingHealth(false);
@@ -56,6 +66,8 @@ export function App() {
       if (signal?.aborted) return;
       setAnalytics(nextAnalytics);
       setAnalyticsError(null);
+      setConnected(true);
+      setHealthError(null);
       setLastSyncAt(new Date());
     } catch (err) {
       if (signal?.aborted) return;
@@ -67,6 +79,7 @@ export function App() {
             ? err.message
             : "Unable to load persistent analytics from Supabase.";
       setAnalyticsError(msg);
+      console.error("[SentinelAI] Analytics load failed:", msg);
     } finally {
       if (!signal?.aborted) {
         setLoadingAnalytics(false);
@@ -81,9 +94,10 @@ export function App() {
   }, [loadHealth, loadAnalytics]);
 
   const handlePredictionCompleted = useCallback(() => {
+    void loadHealth();
     void loadAnalytics();
     setHistoryVersion((v) => v + 1);
-  }, [loadAnalytics]);
+  }, [loadHealth, loadAnalytics]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -108,6 +122,7 @@ export function App() {
       analytics={analytics}
       connected={connected}
       checkingHealth={checkingHealth}
+      healthError={healthError}
       latencyMs={latencyMs}
       onRefreshAll={refreshAll}
     >
@@ -117,6 +132,7 @@ export function App() {
           analytics={analytics}
           analyticsError={analyticsError}
           connected={connected}
+          checkingHealth={checkingHealth}
           latencyMs={latencyMs}
           lastSyncAt={lastSyncAt}
           loadingAnalytics={loadingAnalytics}
@@ -146,6 +162,7 @@ export function App() {
           health={health}
           connected={connected}
           checkingHealth={checkingHealth}
+          healthError={healthError}
           latencyMs={latencyMs}
           onRefreshAll={refreshAll}
         />

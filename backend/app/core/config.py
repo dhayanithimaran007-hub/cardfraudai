@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     elevated_risk_threshold: float = Field(default=0.2, ge=0.0, lt=1.0)
 
     cors_origins: str = (
+        "https://sentinelaix.vercel.app,"
         "https://cardfraudai.vercel.app,"
         "http://localhost:5173,"
         "http://127.0.0.1:5173"
